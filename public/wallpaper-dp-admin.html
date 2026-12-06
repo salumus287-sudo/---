@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>DRACK HUB | Wallpaper DP Manager</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#08120e;color:#f4fff8;font-family:Arial,sans-serif}
+main{max-width:750px;margin:20px auto;background:#11231a;border:1px solid #244c36;border-radius:15px;padding:20px}
+h1,h2{color:#35e887}
+input,button{font-size:16px;padding:12px;border-radius:8px}
+input[type=file]{width:100%;background:#08120e;color:white;margin:10px 0}
+button{border:0;background:#20d879;color:#07130c;font-weight:bold;margin:8px 4px 8px 0}
+button:disabled{opacity:.5}
+.danger{background:#dc3545;color:white}
+.secondary{background:#263d30;color:white}
+#message{padding:12px;overflow-wrap:anywhere}
+#gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:15px}
+.item{background:#08120e;border:1px solid #31533d;border-radius:10px;padding:9px;min-width:0}
+.item img{width:100%;height:160px;object-fit:cover;border-radius:7px}
+.item label{display:flex;align-items:center;gap:7px;margin-top:8px;overflow-wrap:anywhere}
+.item input{width:20px;height:20px}
+a{color:#53e99a}
+.hidden{display:none}
+@media(min-width:600px){#gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<h1>📸 DRACK HUB</h1>
+<p>WALLPAPER DP MANAGER — Usimamizi wa picha</p>
+
+<section id="loginSection" class="hidden">
+<h2>Ingia Admin</h2>
+<form id="loginForm">
+<p>Username</p>
+<input id="username" autocomplete="username" required>
+<p>Password</p>
+<input id="password" type="password" autocomplete="current-password" required>
+<button id="loginBtn">INGIA</button>
+</form>
+</section>
+
+<section id="manager" class="hidden">
+<h2>📤 PAKIA PICHA MPYA</h2>
+<p>Chagua picha moja au nyingi (zisizozidi 10 kwa mara moja).</p>
+<input id="files" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+<button id="upload">PAKIA PICHA</button>
+
+<hr style="border-color:#31533d;margin:22px 0">
+
+<h2>🖼️ PICHA ZILIZOHIFADHIWA</h2>
+<p>Chagua picha unazotaka kufuta.</p>
+<button id="refresh" class="secondary">🔄 ONYESHA UPYA</button>
+<button id="delete" class="danger">🗑️ FUTA ZILIZOCHAGULIWA</button>
+<div id="gallery"></div>
+</section>
+
+<p id="message" role="status" aria-live="polite"></p>
+<p><a href="/admin.html">Rudi Admin Dashboard</a></p>
+<p><a href="/wallpaper-dp.html">Fungua Gallery ya Wageni</a></p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const loginSection = $("loginSection");
+const manager = $("manager");
+const message = $("message");
+let images = [];
+
+function say(text){message.textContent=text;}
+
+function loggedIn(ok){
+  loginSection.classList.toggle("hidden",ok);
+  manager.classList.toggle("hidden",!ok);
+}
+
+async function checkSession(){
+  try{
+    const r=await fetch("/api/admin/session",{credentials:"same-origin"});
+    const d=await r.json();
+    if(d.authenticated){
+      loggedIn(true);
+      await loadImages();
+    }else{
+      loggedIn(false);
+      say("Ingia kwenye akaunti ya Admin kuendelea.");
+    }
+  }catch(e){say("Imeshindwa kuangalia login. Jaribu tena.");}
+}
+
+$("loginForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  $("loginBtn").disabled=true;
+  say("Inakagua login...");
+  try{
+    const r=await fetch("/api/admin/login",{
+      method:"POST",
+      credentials:"same-origin",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        username:$("username").value,
+        password:$("password").value
+      })
+    });
+    const d=await r.json();
+    if(!r.ok||!d.success){say(d.message||"Login imeshindwa.");return;}
+    $("password").value="";
+    loggedIn(true);
+    say("Umeingia salama.");
+    await loadImages();
+  }catch(e){say("Imeshindwa kuwasiliana na server.");}
+  finally{$("loginBtn").disabled=false;}
+});
+
+async function loadImages(){
+  $("gallery").textContent="Inapakia picha...";
+  try{
+    const r=await fetch("/api/wallpaper-dp",{cache:"no-store"});
+    const d=await r.json();
+    if(!r.ok||!d.success)throw new Error(d.message||"Imeshindwa kuonyesha picha.");
+    images=d.images||[];
+    $("gallery").replaceChildren();
+
+    if(!images.length){
+      $("gallery").textContent="Bado hakuna picha zilizohifadhiwa.";
+      return;
+    }
+
+    for(const img of images){
+      const card=document.createElement("div");
+      card.className="item";
+      const picture=document.createElement("img");
+      picture.src=img.url;
+      picture.alt="Wallpaper DP";
+      picture.loading="lazy";
+
+      const label=document.createElement("label");
+      const check=document.createElement("input");
+      check.type="checkbox";
+      check.className="pick";
+      check.value=img.name;
+      const name=document.createElement("span");
+      name.textContent=img.name;
+      label.append(check,name);
+      card.append(picture,label);
+      $("gallery").append(card);
+    }
+    say("Picha "+images.length+" zimepatikana.");
+  }catch(e){
+    $("gallery").textContent="";
+    say("Hitilafu: "+e.message);
+  }
+}
+
+$("upload").addEventListener("click",async()=>{
+  const files=$("files").files;
+  if(!files.length){say("Chagua picha kwanza.");return;}
+  if(files.length>10){say("Unaweza kupakia picha zisizozidi 10 kwa mara moja.");return;}
+
+  for(const f of files){
+    if(!["image/jpeg","image/png","image/webp","image/gif"].includes(f.type)){
+      say("Faili "+f.name+" si aina ya picha inayoruhusiwa.");return;
+    }
+    if(f.size>12*1024*1024){
+      say("Picha "+f.name+" imezidi 12 MB.");return;
+    }
+  }
+
+  const form=new FormData();
+  for(const f of files)form.append("images",f);
+
+  $("upload").disabled=true;
+  say("Inapakia picha "+files.length+"...");
+
+  try{
+    const r=await fetch("/api/admin/wallpaper-dp/upload",{
+      method:"POST",body:form,credentials:"same-origin"
+    });
+    const d=await r.json();
+    if(!r.ok||!d.success)throw new Error(d.message||"Upload imeshindwa.");
+    $("files").value="";
+    say(d.message+" Jumla: "+d.count);
+    await loadImages();
+  }catch(e){say("UPLOAD: "+e.message);}
+  finally{$("upload").disabled=false;}
+});
+
+$("refresh").addEventListener("click",loadImages);
+
+$("delete").addEventListener("click",async()=>{
+  const selected=[...document.querySelectorAll(".pick:checked")].map(x=>x.value);
+  if(!selected.length){say("Chagua picha unazotaka kufuta kwanza.");return;}
+  if(!confirm("Una uhakika unataka kufuta picha "+selected.length+"?"))return;
+
+  $("delete").disabled=true;
+  let removed=0;
+  try{
+    for(const filename of selected){
+      const r=await fetch("/api/admin/wallpaper-dp",{
+        method:"DELETE",
+        credentials:"same-origin",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({filename})
+      });
+      const d=await r.json();
+      if(!r.ok||!d.success)throw new Error(d.message||("Imeshindwa kufuta "+filename));
+      removed++;
+    }
+    say("Picha "+removed+" zimefutwa.");
+    await loadImages();
+  }catch(e){say("Picha "+removed+" zimefutwa. Kosa: "+e.message);}
+  finally{$("delete").disabled=false;}
+});
+
+checkSession();
+</script>
+</body>
+</html>
