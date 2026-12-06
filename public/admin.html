@@ -310,5 +310,72 @@ setInterval(loadAdminStats, 30000);
 })();
 </script>
 
+
+<!-- DRACK HUB WALPAPER DP ADMIN -->
+<section id="drack-wallpaper-dp-admin-panel"
+style="display:none;margin:20px 0;padding:18px;background:#101c14;color:white;border:1px solid #245c37;border-radius:14px">
+  <h2 style="color:#43e477">📸 POST WALPAPER DP</h2>
+  <p>Chagua picha moja au nyingi kwa pamoja.</p>
+  <input id="drack-wp-files" type="file"
+    accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+  <p><button id="drack-wp-upload"
+    style="background:#16a34a;color:white;padding:12px 18px;border:0;border-radius:8px">
+    PAKIA PICHA
+  </button></p>
+  <div id="drack-wp-status"></div>
+  <p><a href="/wallpaper-dp.html" target="_blank" style="color:#43e477">
+    Fungua Gallery ya Visitors
+  </a></p>
+</section>
+<script>
+(async function(){
+  const panel = document.getElementById("drack-wallpaper-dp-admin-panel");
+  if (!panel) return;
+  try {
+    const session = await fetch("/api/admin/session", {credentials:"same-origin"});
+    const data = await session.json();
+    if (!data.authenticated) return;
+    panel.style.display = "block";
+  } catch(e) { return; }
+
+  document.getElementById("drack-wp-upload").onclick = async function(){
+    const files = document.getElementById("drack-wp-files").files;
+    const status = document.getElementById("drack-wp-status");
+    const button = this;
+
+    if (!files.length) {
+      status.textContent = "Chagua picha kwanza.";
+      return;
+    }
+    if (files.length > 10) {
+      status.textContent = "Pakia picha zisizozidi 10 kwa mara moja.";
+      return;
+    }
+
+    const form = new FormData();
+    for (const file of files) form.append("images", file);
+
+    button.disabled = true;
+    status.textContent = "Inapakia picha...";
+
+    try {
+      const response = await fetch("/api/admin/wallpaper-dp/upload", {
+        method:"POST",
+        body:form,
+        credentials:"same-origin"
+      });
+      const result = await response.json();
+      status.textContent = result.message || (result.success ? "Picha zimepakiwa." : "Upload imeshindwa.");
+      if (result.success) document.getElementById("drack-wp-files").value = "";
+    } catch(e) {
+      status.textContent = "Upload imeshindwa. Jaribu tena.";
+    } finally {
+      button.disabled = false;
+    }
+  };
+})();
+</script>
+<!-- END DRACK HUB WALPAPER DP ADMIN -->
+
 </body>
 </html>
