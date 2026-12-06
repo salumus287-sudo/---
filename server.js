@@ -2,6 +2,7 @@ require("dotenv").config();
 const registerMusic = require("./music");
 const registerDrackPlusDownloads = require("./drack-plus-downloads");
 const registerDrackCloudinary = require("./drack-cloudinary");
+const registerWallpaperDP = require("./drack-wallpaper-dp");
 
 const express = require("express");
 const registerDynamicSitemap = require("./dynamic-sitemap");
@@ -435,6 +436,205 @@ app.get("/api/fixtures", async (req, res) => {
     }
 });;
 
+
+// ==========================================
+
+// ============================================================
+// DRACK HUB FOOTBALL CENTER - MATCH DETAILS API
+// ============================================================
+app.get("/api/football/match/:id", async (req, res) => {
+    const apiKey = process.env.API_FOOTBALL_KEY;
+    const matchId = String(req.params.id || "").trim();
+
+    if (!apiKey) {
+        return res.status(503).json({
+            success: false,
+            message: "API Football key haijawekwa."
+        });
+    }
+
+    if (!/^\d+$/.test(matchId)) {
+        return res.status(400).json({
+            success: false,
+            message: "Match ID si sahihi."
+        });
+    }
+
+    const fetchFootball = (endpoint) => new Promise((resolve, reject) => {
+        const options = {
+            hostname: "v3.football.api-sports.io",
+            path: endpoint,
+            method: "GET",
+            headers: {
+                "x-apisports-key": apiKey
+            }
+        };
+
+        const request = https.request(options, (response) => {
+            let data = "";
+            response.on("data", chunk => data += chunk);
+            response.on("end", () => {
+                try {
+                    const parsed = JSON.parse(data);
+                    if (response.statusCode >= 400) {
+                        reject(new Error(parsed.message || "Football API error"));
+                    } else {
+                        resolve(parsed);
+                    }
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+
+        request.on("error", reject);
+        request.setTimeout(15000, () => {
+            request.destroy(new Error("Football API timeout"));
+        });
+        request.end();
+    });
+
+    try {
+        const [fixtureData, eventsData, statsData, lineupsData] =
+            await Promise.all([
+                fetchFootball(`/fixtures?id=${matchId}`),
+                fetchFootball(`/fixtures/events?fixture=${matchId}`),
+                fetchFootball(`/fixtures/statistics?fixture=${matchId}`),
+                fetchFootball(`/fixtures/lineups?fixture=${matchId}`)
+            ]);
+
+        const raw = fixtureData.response?.[0];
+
+        if (!raw) {
+            return res.status(404).json({
+                success: false,
+                message: "Mechi haijapatikana."
+            });
+        }
+
+        const home = raw.teams?.home || {};
+        const away = raw.teams?.away || {};
+        const goals = raw.goals || {};
+        const statisticsRaw = statsData.response || [];
+
+        let homeStats = {};
+        let awayStats = {};
+
+        for (const teamStats of statisticsRaw) {
+            const isHome = teamStats.team?.id === home.id;
+            const target = isHome ? homeStats : awayStats;
+
+            for (const stat of (teamStats.statistics || [])) {
+                target[stat.type] = stat.value;
+            }
+        }
+
+        const statTypes = [...new Set([
+            ...Object.keys(homeStats),
+            ...Object.keys(awayStats)
+        ])];
+
+        const statistics = statTypes.map(type => ({
+            type,
+            home: homeStats[type] ?? null,
+            away: awayStats[type] ?? null
+        }));
+
+        res.json({
+            success: true,
+            fixture: {
+                id: raw.fixture?.id,
+                date: raw.fixture?.date,
+                status: {
+                    long: raw.fixture?.status?.long,
+                    short: raw.fixture?.status?.short,
+                    elapsed: raw.fixture?.status?.elapsed
+                },
+                venue: raw.fixture?.venue || {},
+                league: raw.league || {},
+                teams: {
+                    home,
+                    away
+                },
+                goals,
+                score: raw.score || {}
+            },
+            home,
+            away,
+            goals,
+            events: eventsData.response || [],
+            statistics,
+            lineups: lineupsData.response || []
+        });
+
+    } catch (error) {
+        console.error("FOOTBALL MATCH DETAILS ERROR:", error.message);
+        res.status(502).json({
+            success: false,
+            message: "Imeshindwa kupata maelezo ya mechi kwa sasa.",
+            error: error.message
+        });
+    }
+});
+
+
+// DRACK HUB LITE - LOW DATA NEWS API
+// ==========================================
+app.get("/api/lite/posts", async (req, res) => {
+    if (!pool) {
+        return res.json({
+            success: true,
+            posts: [],
+            page: 1,
+            limit: 10
+        });
+    }
+
+    try {
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = 10;
+        const offset = (page - 1) * limit;
+
+        const result = await pool.query(`
+            SELECT
+                id,
+                title,
+                LEFT(
+                    REGEXP_REPLACE(
+                        COALESCE(content, ''),
+                        '<[^>]*>',
+                        '',
+                        'g'
+                    ),
+                    240
+                ) AS content,
+                category,
+                created_at,
+                source_url
+            FROM posts
+            ORDER BY created_at DESC
+            LIMIT $1 OFFSET $2
+        `, [limit, offset]);
+
+        res.set("Cache-Control", "public, max-age=60");
+
+        res.json({
+            success: true,
+            posts: result.rows,
+            page: page,
+            limit: limit,
+            hasMore: result.rows.length === limit
+        });
+
+    } catch (error) {
+        console.error("DRACK LITE API ERROR:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Imeshindwa kupata habari Lite."
+        });
+    }
+});
 
 app.get("/api/posts", async (req, res) => {
     if (!pool) {
@@ -1662,6 +1862,7 @@ app.get("/music-test", (req, res) => {
 registerMusic(app);
 registerDrackPlusDownloads(app);
 registerDrackCloudinary(app);
+registerWallpaperDP(app);
 
 app.listen(PORT, HOST, () => {
     console.log("");
