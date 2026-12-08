@@ -3056,6 +3056,163 @@ if ("serviceWorker" in navigator) {
 
 
 
+
+<!-- DRACK HUB INSTALL SYSTEM V1 -->
+<style>
+#drack-install-overlay {
+  position:fixed; inset:0; z-index:999999;
+  background:rgba(0,0,0,.82);
+  display:flex; align-items:center; justify-content:center;
+  padding:18px; font-family:Arial,sans-serif;
+}
+#drack-install-overlay[hidden] {display:none!important}
+#drack-install-box {
+  width:100%; max-width:390px; box-sizing:border-box;
+  background:linear-gradient(145deg,#101820,#080c11);
+  color:#fff; border:1px solid #168c55; border-radius:20px;
+  padding:25px 20px; text-align:center;
+  box-shadow:0 15px 55px rgba(0,0,0,.65);
+}
+#drack-install-box img {
+  width:78px;height:78px;object-fit:cover;border-radius:18px;
+  margin-bottom:12px;
+}
+#drack-install-box h2 {margin:5px 0 10px;color:#39df87;font-size:23px}
+#drack-install-box p {color:#d5ded9;line-height:1.5;font-size:14px}
+#drack-install-button {
+  width:100%;border:0;border-radius:12px;padding:15px;
+  margin-top:12px;background:linear-gradient(90deg,#087f45,#13b86a);
+  color:#fff;font-size:16px;font-weight:bold;cursor:pointer;
+}
+#drack-install-later {
+  background:transparent;color:#bbb;border:0;
+  padding:13px;margin-top:8px;font-size:14px;cursor:pointer;
+}
+#drack-install-help {
+  display:none;background:#17251e;border-radius:10px;
+  padding:12px;margin-top:12px;text-align:left;
+  font-size:13px;line-height:1.6;color:#fff;
+}
+</style>
+
+<div id="drack-install-overlay" hidden>
+  <div id="drack-install-box" role="dialog" aria-modal="true"
+       aria-labelledby="drack-install-title">
+    <img src="/icon-192.png" alt="DRACK HUB">
+    <h2 id="drack-install-title">DRACK HUB</h2>
+    <p>Sakinisha DRACK HUB kwenye simu yako!</p>
+    <p>Habari, michezo, muziki na burudani sehemu moja.</p>
+
+    <button id="drack-install-button" type="button">INSTALL APP</button>
+
+    <div id="drack-install-help" aria-live="polite"></div>
+
+    <button id="drack-install-later" type="button">BAADAYE</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const overlay = document.getElementById("drack-install-overlay");
+  const installButton = document.getElementById("drack-install-button");
+  const laterButton = document.getElementById("drack-install-later");
+  const help = document.getElementById("drack-install-help");
+  if (!overlay || !installButton || !laterButton || !help) return;
+
+  const KEY = "drackHubInstallDismissedV1";
+  const INSTALLED_KEY = "drackHubInstalledV1";
+  const WAIT_DAYS = 7;
+  let deferredPrompt = null;
+
+  function isInstalled() {
+    return window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches ||
+      navigator.standalone === true ||
+      localStorage.getItem(INSTALLED_KEY) === "yes";
+  }
+
+  function closePopup(saveChoice) {
+    overlay.hidden = true;
+    if (saveChoice) {
+      try { localStorage.setItem(KEY, String(Date.now())); } catch(e) {}
+    }
+  }
+
+  window.addEventListener("beforeinstallprompt", function(event) {
+    event.preventDefault();
+    deferredPrompt = event;
+    installButton.textContent = "INSTALL APP";
+  });
+
+  window.addEventListener("appinstalled", function() {
+    try {
+      localStorage.setItem(INSTALLED_KEY, "yes");
+      localStorage.removeItem(KEY);
+    } catch(e) {}
+    closePopup(false);
+  });
+
+  installButton.addEventListener("click", async function() {
+    if (deferredPrompt) {
+      const promptEvent = deferredPrompt;
+      deferredPrompt = null;
+
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+
+        if (choice && choice.outcome === "accepted") {
+          try { localStorage.setItem(INSTALLED_KEY, "yes"); } catch(e) {}
+          closePopup(false);
+        } else {
+          closePopup(true);
+        }
+      } catch(error) {
+        help.style.display = "block";
+        help.textContent = "Fungua menyu ya browser yako na uchague Install app au Add to Home Screen.";
+      }
+      return;
+    }
+
+    const ua = navigator.userAgent || "";
+    let instructions;
+
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      instructions = "Kwenye Safari: bonyeza Share (alama ya mshale juu), kisha chagua Add to Home Screen na bonyeza Add.";
+    } else if (/Android/i.test(ua)) {
+      instructions = "Fungua menyu ya Chrome (alama ya nukta tatu ⋮), kisha chagua Install app au Add to Home Screen.";
+    } else {
+      instructions = "Fungua menyu ya browser yako, kisha tafuta Install app au Install DRACK HUB.";
+    }
+
+    help.textContent = instructions;
+    help.style.display = "block";
+    installButton.textContent = "JINSI YA KUISAKINISHA";
+  });
+
+  laterButton.addEventListener("click", function() {
+    closePopup(true);
+  });
+
+  try {
+    if (!isInstalled()) {
+      const dismissedAt = Number(localStorage.getItem(KEY) || 0);
+      const waitTime = WAIT_DAYS * 24 * 60 * 60 * 1000;
+
+      if (!dismissedAt || Date.now() - dismissedAt >= waitTime) {
+        window.setTimeout(function() {
+          if (!isInstalled()) overlay.hidden = false;
+        }, 2200);
+      }
+    }
+  } catch(e) {
+    window.setTimeout(function() {
+      if (!isInstalled()) overlay.hidden = false;
+    }, 2200);
+  }
+})();
+</script>
+
 </body>
 </html>
 
